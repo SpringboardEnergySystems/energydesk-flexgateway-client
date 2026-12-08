@@ -58,10 +58,15 @@ Use the `target` the server gives you; never build that string yourself.
 | --- | --- |
 | `409` | A resource is already in another group. The error lists which resources and which group (`error.problem["conflicts"]`, and the CLI prints it). Remove it from the other group first (a `put-group` of that group without it). |
 | `422` | A resource is not one of yours, or the members are on different meter points (`error.problem["meterpoint_ids"]`). |
+| `422` | `must stay on its meter point`: Springboard registers the group with Fleksibilitetsregister, so its meter point is fixed. The error names it (`error.problem["meterpoint_id"]`) and the members not on it (`error.problem["resource_ids"]`). Put them in another group, or ask Springboard if the meter point itself is wrong. |
 | `404` | (on `get-group`, `delete-group`) no such group of yours. Someone else's group looks exactly like no group. |
 
 Delete a group with `python -m flexclient delete-group NAME`. The resources stay registered; the group's pushed availability goes
-with it. It is refused (`409`) while Springboard is using the group: ask Springboard to release it.
+with it. It is refused (`409`) while Springboard is using the group (a member is part of a bid, or the group is registered with
+Fleksibilitetsregister): ask Springboard to release it.
+
+Adding or removing members of a group Springboard has registered with Fleksibilitetsregister is fine: Springboard brings the
+registration up to date by itself.
 
 ## 2. Push available flex
 
@@ -181,6 +186,7 @@ interval (30 seconds).
 | `put-group`: `no resource named ...` | the name is not registered | `register-resources` first (guide, step 2) |
 | `put-group`: `409` already in another group | a resource can be in one group only | the error names the group; move it there or remove it |
 | `put-group`: `422` meter points | members on different sites | one group per site |
+| `put-group`: `422` must stay on its meter point | the group is registered with Fleksibilitetsregister; a member is on another site | the error names the members; give them their own group |
 | `push-availability`: `422` | start not on a quarter hour, negative or missing value | the error lists each problem |
 | `list-groups`: not eligible for a program | a member is not enrolled and approved there | the entry lists which members; `enroll` them, or ask Springboard to approve |
 | `delete-group`: `409` | Springboard is using the group | ask Springboard to release it |
