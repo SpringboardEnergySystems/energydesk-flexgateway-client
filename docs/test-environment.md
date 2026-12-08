@@ -108,6 +108,8 @@ the integration that is yours (`examples/handle_group_dispatch.py`).
 | `no program matches ...` | the program is not open to you | `list-programs`, then ask Springboard |
 | `403` when enrolling | the resource is not approved yet | ask Springboard to approve it |
 | `list-groups`: not eligible | a member is not enrolled and approved | the entry names the member |
+| `register-resources`: `409` meter point | only Springboard can change that resource's meter point now | ask Springboard |
+| `put-group`: `422` must stay on its meter point | the group's meter point is fixed | the error lists the members on another site |
 | `push-availability`: `422` | a start is not on a UTC quarter hour, or a value is negative or missing | the error lists each problem |
 | no dispatch arrives | nothing sent yet, group not eligible, or no forecast pushed | `list-groups`, `get-availability`, then ask Springboard |
 

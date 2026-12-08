@@ -219,6 +219,9 @@ class FlexgatewayClient:
         ``resource`` is a ``VEN_RESOURCE_REQUEST`` body; ``objectType`` and ``venID`` are filled in when missing.
         ``resourceName`` is yours and unique within your ven. Any ``targets`` are ignored by the VTN: granted
         targets (which decide what you can see) are never taken from a VEN.
+
+        Refused with ``409`` when the update changes ``METER_POINT_ID`` of a resource whose group Springboard registers with
+        Fleksibilitetsregister: from then on only Springboard can change its meter point, so ask Springboard.
         """
         body = {"objectType": "VEN_RESOURCE_REQUEST", **resource}
         body.setdefault("venID", self.ensure_ven()["id"])
@@ -247,7 +250,9 @@ class FlexgatewayClient:
         ``ineligible_programs`` (which programs the group can be dispatched in: every member must be enrolled and approved there).
 
         Refused with ``409`` when a resource is already in another group (``error.problem["conflicts"]`` says which), and ``422``
-        when a resource is not yours or the members are on different meter points.
+        when a resource is not yours or the members are on different meter points. Once Springboard registers the group with
+        Fleksibilitetsregister its meter point is fixed: a member set on another meter point is a ``422`` that names it
+        (``error.problem["meterpoint_id"]``, and ``error.problem["resource_ids"]`` lists the members not on it).
         """
         response = self._vtn("PUT", f"groups/{quote(group_name, safe='')}",
                              json={"description": description, "resource_ids": list(resource_ids)})
@@ -262,7 +267,8 @@ class FlexgatewayClient:
 
     def delete_group(self, group_name: str) -> str:
         """Delete a group with its availability series; its members stay registered. Returns ``deleted`` or ``not found``.
-        Refused with ``409`` while a member is in a portfolio (it may be part of a bid): Springboard releases it first."""
+        Refused with ``409`` while Springboard is using the group: a member is in a portfolio (it may be part of a bid), or the
+        group is registered (or being registered) with Fleksibilitetsregister. Springboard releases it first."""
         try:
             self._vtn("DELETE", f"groups/{quote(group_name, safe='')}")
         except FlexgatewayApiError as exc:

@@ -52,7 +52,7 @@ If `ensure-ven` prints your VEN, your credentials work. Credentials, tokens and 
 
 ## 2. Register your resources
 
-A **resource** is one independently controllable unit: a battery, a solar plant, an EV charging site. You describe each
+A **resource** is one device you control on its own: a battery, a solar plant, an EV charging site. You describe each
 one in a JSON file. `examples/transport-sites.json` has five. Copy it and change the values.
 
 A single resource looks like this:
@@ -75,7 +75,7 @@ A single resource looks like this:
 | Attribute | Meaning |
 | --- | --- |
 | `resourceName` | Your own unique name for the resource. It is the key you use in every later command. |
-| `METER_POINT_ID` | The meter point (GSRN) the resource sits on. Springboard uses it to look up the balance responsible party. |
+| `METER_POINT_ID` | The meter point (GSRN) the resource sits on. Springboard uses it to look up the balance responsible party. Once Springboard registers the resource's group with Fleksibilitetsregister, only Springboard can change it: if it is wrong, ask Springboard. |
 | `RESOURCE_TYPE` | `battery`, `solar`, `ev_charger` and so on. |
 | `LOCATION` | `[longitude, latitude]`, longitude first. |
 | `MAX_POWER_CONSUMPTION`, `MAX_POWER_EXPORT` | Limits in kW. |
@@ -88,6 +88,8 @@ python -m flexclient register-resources --resources my-resources.json
 ```
 
 Registering is **idempotent**: running it again with the same names updates the resources, it never creates copies.
+If the server refuses one resource, the command goes on with the others, prints each refusal (name, status and reason) and
+exits with status 1.
 
 Check what is registered:
 
@@ -293,7 +295,8 @@ members are missing.
 | `no resources ... registered for this VEN` | Register first (step 2). Check that `FLEXGATEWAY_VEN_NAME` is your VEN. |
 | `no program matches ...` | The program is not open to you. Run `list-programs` and ask Springboard. |
 | `403` when enrolling | Springboard has not approved the resource. |
-| `put-group`: `409` / `422` | A resource is already in another group (the error names it), or the members are on different meter points. See [groups](groups-and-dispatch.md#if-something-is-refused). |
+| `register-resources`: `409` meter point | The resource's meter point can only be changed by Springboard now. Ask Springboard. |
+| `put-group`: `409` / `422` | A resource is already in another group (the error names it), the members are on different meter points, or the group must stay on its meter point. See [groups](groups-and-dispatch.md#if-something-is-refused). |
 | `push-availability`: `422` | A start is not on a UTC quarter hour, or a value is negative or missing; the error lists each. |
 | `this ven has no metering event yet` | Ask Springboard. The server creates the event together with your VEN. |
 

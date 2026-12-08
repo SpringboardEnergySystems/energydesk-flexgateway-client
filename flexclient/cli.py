@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -249,8 +250,18 @@ def run(args: argparse.Namespace) -> int:
         elif args.command == "ensure-ven":
             _print_json(client.ensure_ven())
         elif args.command == "register-resources":
-            registered = [client.register_resource(r) for r in _load_objects(args.resources)]
-            _print_json(registered[0] if len(registered) == 1 else registered)
+            registered, refused = [], []
+            for resource in _load_objects(args.resources):      # one refusal does not stop the others
+                try:
+                    registered.append(client.register_resource(resource))
+                except FlexgatewayApiError as exc:
+                    refused.append((resource.get("resourceName"), exc))
+            if registered:
+                _print_json(registered[0] if len(registered) == 1 and not refused else registered)
+            for name, exc in refused:
+                print(f"{name}: refused ({exc.status_code}): {exc.detail}{_problem_lines(exc)}", file=sys.stderr)
+            if refused:
+                return 1
         elif args.command == "list-resources":
             _print_json(client.list_resources())
         elif args.command == "get-resource":
@@ -471,6 +482,9 @@ def _problem_lines(exc: Exception) -> str:
         lines.append(f"  {item.get('detail', item)}")
     if problem.get("meterpoint_ids"):
         lines.append(f"  meter points: {', '.join(problem['meterpoint_ids'])}")
+    if problem.get("meterpoint_id"):                     # the meter point a group must stay on
+        lines.append(f"  the group's meter point: {problem['meterpoint_id']}")
+        lines.extend(f"  not on it: {rid}" for rid in problem.get("resource_ids") or [])
     return ("\n" + "\n".join(lines)) if lines else ""
 
 

@@ -34,6 +34,7 @@ class FakeVtn:
         self.client_id, self.ven, self.resources, self.reports, self.subscriptions = "client-1", None, {}, {}, {}
         self.programs, self.events = list(programs), list(events)
         self.requests: list[httpx.Request] = []
+        self.fixed_meter_points: set[str] = set()     # resource ids Springboard has fixed the meter point of
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -78,6 +79,10 @@ class FakeVtn:
                 self.resources[created["id"]] = created
                 return 201, created
             if method == "PUT":
+                meter = lambda attributes: [a["values"] for a in attributes or [] if a["type"] == "METER_POINT_ID"]
+                if parts[1] in self.fixed_meter_points and meter(body.get("attributes")) not in ([], meter(self.resources[parts[1]]["attributes"])):
+                    return 409, {"type": "about:blank", "title": "Conflict", "status": 409,
+                                 "detail": "The meter point of this resource can only be changed by Springboard: ask Springboard to change it"}
                 updated = {**self.resources[parts[1]], "attributes": body.get("attributes", [])}
                 self.resources[parts[1]] = updated
                 return 200, updated
@@ -513,3 +518,29 @@ def test_listen_describes_an_event_and_shows_a_webhook_once_even_if_the_poll_see
     changed = {**event, "modificationDateTime": "2026-11-03T10:05:00Z"}
     Stub.list_events = lambda self: [changed]
     assert listener.poll() == 1 and "[poll]" in lines[-1]
+
+
+def test_register_resources_goes_on_past_a_refused_resource_and_says_which(monkeypatch, capsys):
+    """Once Springboard registers a site with Fleksibilitetsregister its meter point is fixed: an update that moves a resource is
+    refused (409). The other resources in the file are still registered, the refusal is named, and the exit code is 1."""
+    vtn, client = setup()
+    fixed = client.register_resource(payloads.resource_request("ev-1", meter_point_id="707057500000000001"))
+    vtn.fixed_meter_points.add(fixed["id"])
+
+    class Shared:
+        def __enter__(self):
+            return client
+
+        def __exit__(self, *_):
+            pass
+
+    monkeypatch.setattr(cli, "FlexgatewayClient", lambda *a, **k: Shared())
+    monkeypatch.setattr(cli, "_load_objects", lambda _path: [
+        payloads.resource_request("ev-1", meter_point_id="707057500000000099"),           # moved: refused
+        payloads.resource_request("solar-1", meter_point_id="707057500000000001")])       # new: registered
+    assert cli.run(cli._parser().parse_args(["--access-token", "t", "register-resources", "--resources", "sites.json"])) == 1
+    out = capsys.readouterr()
+    assert [r["resourceName"] for r in json.loads(out.out)] == ["solar-1"]
+    assert "ev-1: refused (409)" in out.err and "ask Springboard" in out.err
+    assert sorted(r["resourceName"] for r in vtn.resources.values()) == ["ev-1", "solar-1"]
+    assert cli.run(cli._parser().parse_args(["--access-token", "t", "register-resources", "--resources", "sites.json"])) == 1   # safe to repeat
